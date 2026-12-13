@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import ConfirmModal from "@/components/ConfirmModal";
 import DisputeThread from "@/components/DisputeThread";
 import OrderFulfillmentTimeline from "@/components/OrderFulfillmentTimeline";
+import OrderDeliveryCountdown from "@/components/OrderDeliveryCountdown";
 
 const CLOUDINARY_CLOUD_NAME = "oxt5nzu7";
 const CLOUDINARY_UPLOAD_PRESET = "mart101_avatars";
@@ -20,6 +21,7 @@ interface OrderRow {
   product_image_url: string | null;
   seller_id: string;
   total_paid: number;
+  paid_at?: string | null;
   status: string;
   fulfillment_status?: string | null;
   proof_image_url: string | null;
@@ -226,6 +228,10 @@ const MyPurchases = () => {
                     {order.status === "refunded" && <span className="text-xs font-medium bg-muted text-muted-foreground px-2 py-1 rounded-full">Refunded</span>}
                   </div>
                 </div>
+
+                {(order.status === "paid_held" || order.status === "released") && (
+                  <OrderDeliveryCountdown paidAt={order.paid_at} deliveryTimeframe={order.product_snapshot?.delivery_timeframe} fulfillmentStatus={order.fulfillment_status} orderStatus={order.status} />
+                )}
 
                 {(order.status === "paid_held" || order.status === "released") && (
                   <OrderFulfillmentTimeline orderId={order.id} status={order.fulfillment_status} orderStatus={order.status} />

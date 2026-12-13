@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { CATEGORIES } from "@/lib/categories";
 import { PRODUCT_CONDITIONS, isUsedCondition } from "@/lib/conditions";
 import { sanitizeError } from "@/lib/errors";
+import OrderDeliveryCountdown from "@/components/OrderDeliveryCountdown";
 
 interface Product {
   id: string;
@@ -74,7 +75,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
-  const [sellerOrders, setSellerOrders] = useState<Array<{ id: string; product_name: string; status: string; total_paid: number; fulfillment_status?: string | null }>>([]);
+  const [sellerOrders, setSellerOrders] = useState<Array<{ id: string; product_name: string; status: string; total_paid: number; buyer_id: string; product_id: string | null; paid_at: string | null; product_snapshot?: { delivery_timeframe?: string | null } | null; buyer_name?: string; fulfillment_status?: string | null }>>([]);
   const [updatingFulfillmentId, setUpdatingFulfillmentId] = useState<string | null>(null);
   const [sellerDisputes, setSellerDisputes] = useState<Array<{ id: string; order_id: string; product_name: string | null; total_paid: number | null; reason: string; status: string }>>([]);
 
@@ -132,14 +133,22 @@ const Dashboard = () => {
 
       const { data: ordersData } = await supabase
         .from("orders")
-        .select("id, product_name, status, total_paid, fulfillment_status")
+        .select("id, product_name, product_id, buyer_id, status, total_paid, paid_at, product_snapshot, fulfillment_status")
         .eq("seller_id", session.user.id)
         .in("status", ["paid_held", "released", "disputed"])
         .order("created_at", { ascending: false })
         .limit(10);
 
       if (ordersData) {
-        setSellerOrders(ordersData);
+        const buyerIds = [...new Set(ordersData.map((order) => order.buyer_id))];
+        const { data: buyerProfiles } = buyerIds.length
+          ? await supabase.rpc("get_seller_public_info", { seller_ids: buyerIds })
+          : { data: [] };
+        const buyerNames = new Map<string, string>((buyerProfiles || []).map((buyer: any) => [String(buyer.user_id), String(buyer.full_name || "")]));
+        setSellerOrders(ordersData.map((order) => ({
+          ...order,
+          buyer_name: buyerNames.get(order.buyer_id) || "MART101 buyer",
+        })));
       }
 
       const { data: disputeData, error: disputeLoadError } = await supabase
@@ -633,6 +642,8 @@ const Dashboard = () => {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-medium text-foreground text-sm truncate">{order.product_name}</p>
+                      <p className="text-xs text-muted-foreground">Buyer: <span className="font-medium text-foreground">{order.buyer_name || "MART101 buyer"}</span></p>
+                      <p className="text-[10px] text-muted-foreground break-all">Order: {order.id}</p>
                       <p className="text-xs text-muted-foreground">
                         {order.status === "paid_held"
                           ? "Payment is held by MART101 while you fulfil this order"
@@ -654,6 +665,7 @@ const Dashboard = () => {
                       </span>
                     </div>
                   </div>
+                  <OrderDeliveryCountdown paidAt={order.paid_at} deliveryTimeframe={order.product_snapshot?.delivery_timeframe} fulfillmentStatus={order.fulfillment_status} orderStatus={order.status} compact />
                   {order.status === "paid_held" && order.fulfillment_status !== "delivered" && (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[11px] text-muted-foreground">Fulfilment: {(order.fulfillment_status || "not_started").replaceAll("_", " ")}</p>
