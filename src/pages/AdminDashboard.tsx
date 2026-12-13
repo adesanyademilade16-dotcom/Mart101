@@ -88,6 +88,7 @@ interface AdminOrder {
   total_paid: number | null;
   seller_payout?: number | null;
   status: string;
+  fulfillment_status?: string | null;
   paystack_reference: string | null;
   created_at: string | null;
   paid_at: string | null;
@@ -334,7 +335,7 @@ const AdminDashboard = () => {
 
       let query = supabase
         .from("orders")
-        .select("id,product_id,product_name,product_image_url,buyer_id,seller_id,item_amount,total_paid,seller_payout,status,paystack_reference,created_at,paid_at,proof_image_url,product_snapshot", { count: "exact" })
+        .select("id,product_id,product_name,product_image_url,buyer_id,seller_id,item_amount,total_paid,seller_payout,status,fulfillment_status,paystack_reference,created_at,paid_at,proof_image_url,product_snapshot", { count: "exact" })
         .order("created_at", { ascending: false });
 
       if (orderStatusFilter !== "All") query = query.eq("status", orderStatusFilter);
@@ -1066,7 +1067,7 @@ const AdminDashboard = () => {
               <div className="overflow-x-auto rounded-xl border border-border">
                 <table className="w-full text-sm">
                   <thead><tr className="border-b border-border bg-muted/40 text-left">
-                    <th className="p-3">Product / Order</th><th className="p-3">Buyer</th><th className="p-3">Seller / Bank details</th><th className="p-3">Amount</th><th className="p-3">Payment / Order status</th><th className="p-3">Buyer proof</th><th className="p-3">Date</th>
+                    <th className="p-3">Product / Order</th><th className="p-3">Buyer</th><th className="p-3">Seller / Bank details</th><th className="p-3">Amount</th><th className="p-3">Payment / Order status</th><th className="p-3">Fulfilment</th><th className="p-3">Buyer proof</th><th className="p-3">Date</th>
                   </tr></thead>
                   <tbody>
                     {orders.map((order) => {
@@ -1088,6 +1089,7 @@ const AdminDashboard = () => {
                           <td className="p-3 min-w-44"><p>{seller?.full_name || "Seller profile unavailable"}</p>{seller?.email && <p className="text-xs text-muted-foreground break-all">{seller.email}</p>}<p className="text-xs text-muted-foreground break-all">{order.seller_id}</p>{seller?.bank_name || seller?.account_number || seller?.account_name ? <div className="mt-2 rounded-md bg-muted/50 p-2 text-xs space-y-0.5"><p className="font-medium">Seller payout destination</p><p>{seller.bank_name || "Bank not provided"}</p><p className="break-all">{seller.account_number || "Account number missing"}</p><p>{seller.account_name || "Account name missing"}</p></div> : <p className="text-xs text-amber-600 mt-1">Bank details not provided</p>}</td>
                           <td className="p-3 whitespace-nowrap"><p>Buyer paid: ₦{Number(order.total_paid ?? order.item_amount).toLocaleString()}</p><p className="text-xs text-muted-foreground">Item: ₦{Number(order.item_amount).toLocaleString()}</p><p className="text-xs font-medium text-secondary mt-1">Seller payout (manual): ₦{Number(order.seller_payout ?? order.item_amount).toLocaleString()}</p></td>
                           <td className="p-3 min-w-36"><Badge variant={order.status === "paid_held" || order.status === "released" ? "default" : order.status === "disputed" ? "destructive" : "secondary"}>{order.status === "released" ? "buyer confirmed · payout due" : order.status.replaceAll("_", " ")}</Badge>{order.paystack_reference && <p className="text-xs text-muted-foreground mt-1 break-all">Ref: {order.paystack_reference}</p>}</td>
+                          <td className="p-3 min-w-32"><Badge variant={order.fulfillment_status === "delivered" ? "default" : "secondary"}>{(order.fulfillment_status || "not_started").replaceAll("_", " ")}</Badge></td>
                           <td className="p-3 min-w-28">{order.proof_image_url ? <a href={order.proof_image_url} target="_blank" rel="noreferrer" className="inline-flex flex-col gap-1 text-secondary hover:underline"><img src={order.proof_image_url} alt="Buyer proof of receipt" className="h-16 w-16 rounded-md object-cover border border-border"/><span className="text-xs">View photo</span></a> : <span className="text-xs text-muted-foreground">Not uploaded</span>}</td>
                           <td className="p-3 whitespace-nowrap text-xs">{order.created_at ? new Date(order.created_at).toLocaleString() : "—"}<p className="text-muted-foreground">{order.paid_at ? `Paid ${new Date(order.paid_at).toLocaleString()}` : "Not marked paid"}</p></td>
                         </tr>

@@ -74,7 +74,8 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
-  const [sellerOrders, setSellerOrders] = useState<Array<{ id: string; product_name: string; status: string; total_paid: number }>>([]);
+  const [sellerOrders, setSellerOrders] = useState<Array<{ id: string; product_name: string; status: string; total_paid: number; fulfillment_status?: string | null }>>([]);
+  const [updatingFulfillmentId, setUpdatingFulfillmentId] = useState<string | null>(null);
   const [sellerDisputes, setSellerDisputes] = useState<Array<{ id: string; order_id: string; product_name: string | null; total_paid: number | null; reason: string; status: string }>>([]);
 
   const [newProduct, setNewProduct] = useState({ name: "", price: "", description: "", category: "", condition: "", defectsDescription: "", paymentType: "", deliveryTimeframe: "", stockQuantity: "1" });
@@ -92,6 +93,23 @@ const Dashboard = () => {
   const [imageError, setImageError] = useState<string | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
   const [convertingImage, setConvertingImage] = useState(false);
+
+  const updateSellerFulfillment = async (orderId: string, nextStatus: string) => {
+    setUpdatingFulfillmentId(orderId);
+    const { error } = await supabase.rpc("seller_update_order_fulfillment", {
+      _order_id: orderId,
+      _new_status: nextStatus,
+      _note: null,
+    });
+    setUpdatingFulfillmentId(null);
+    if (error) {
+      toast({ title: "Could not update order", description: error.message, variant: "destructive" });
+      return;
+    }
+    setSellerOrders((current) => current.map((order) => order.id === orderId ? { ...order, fulfillment_status: nextStatus } : order));
+    const labels: Record<string, string> = { accepted: "accepted", preparing: "marked as preparing", dispatched: "marked as dispatched", delivered: "marked as delivered" };
+    toast({ title: "Order updated", description: `The order has been ${labels[nextStatus] || "updated"}. The buyer has been notified.` });
+  };
 
   const isUsed = isUsedCondition(newProduct.condition);
   const totalImages = (selectedFile ? 1 : 0) + extraFiles.length;
@@ -114,7 +132,7 @@ const Dashboard = () => {
 
       const { data: ordersData } = await supabase
         .from("orders")
-        .select("id, product_name, status, total_paid")
+        .select("id, product_name, status, total_paid, fulfillment_status")
         .eq("seller_id", session.user.id)
         .in("status", ["paid_held", "released", "disputed"])
         .order("created_at", { ascending: false })
@@ -617,7 +635,7 @@ const Dashboard = () => {
                       <p className="font-medium text-foreground text-sm truncate">{order.product_name}</p>
                       <p className="text-xs text-muted-foreground">
                         {order.status === "paid_held"
-                          ? "Waiting for buyer to confirm receipt — funds remain held"
+                          ? "Payment is held by MART101 while you fulfil this order"
                           : order.status === "released"
                           ? "Buyer confirmed — awaiting manual seller payout"
                           : order.status === "disputed"
@@ -636,6 +654,22 @@ const Dashboard = () => {
                       </span>
                     </div>
                   </div>
+                  {order.status === "paid_held" && order.fulfillment_status !== "delivered" && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] text-muted-foreground">Fulfilment: {(order.fulfillment_status || "not_started").replaceAll("_", " ")}</p>
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs"
+                        disabled={updatingFulfillmentId === order.id}
+                        onClick={() => { const next = ({ not_started: "accepted", accepted: "preparing", preparing: "dispatched", dispatched: "delivered" } as Record<string, string>)[order.fulfillment_status || "not_started"]; if (next) updateSellerFulfillment(order.id, next); }}
+                      >
+                        {updatingFulfillmentId === order.id ? "Updating…" : ({ not_started: "Accept order", accepted: "Mark preparing", preparing: "Mark dispatched", dispatched: "Mark delivered" } as Record<string, string>)[order.fulfillment_status || "not_started"]}
+                      </Button>
+                    </div>
+                  )}
+                  {order.status === "paid_held" && order.fulfillment_status === "delivered" && (
+                    <p className="mt-3 text-xs font-medium text-emerald-600">Marked delivered · waiting for buyer to confirm receipt</p>
+                  )}
                 </div>
               ))}
             </div>

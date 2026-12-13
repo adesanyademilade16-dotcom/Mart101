@@ -8,6 +8,7 @@ import BrandLogo from "@/components/BrandLogo";
 import { useToast } from "@/hooks/use-toast";
 import ConfirmModal from "@/components/ConfirmModal";
 import DisputeThread from "@/components/DisputeThread";
+import OrderFulfillmentTimeline from "@/components/OrderFulfillmentTimeline";
 
 const CLOUDINARY_CLOUD_NAME = "oxt5nzu7";
 const CLOUDINARY_UPLOAD_PRESET = "mart101_avatars";
@@ -20,6 +21,7 @@ interface OrderRow {
   seller_id: string;
   total_paid: number;
   status: string;
+  fulfillment_status?: string | null;
   proof_image_url: string | null;
   dispute_reason: string | null;
   seller_name?: string;
@@ -224,6 +226,10 @@ const MyPurchases = () => {
                     {order.status === "refunded" && <span className="text-xs font-medium bg-muted text-muted-foreground px-2 py-1 rounded-full">Refunded</span>}
                   </div>
                 </div>
+
+                {(order.status === "paid_held" || order.status === "released") && (
+                  <OrderFulfillmentTimeline orderId={order.id} status={order.fulfillment_status} orderStatus={order.status} />
+                )}
 
                 {order.status === "paid_held" && (
                   <div className="mt-4 pt-4 border-t border-border space-y-3">
