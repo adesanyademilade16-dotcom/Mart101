@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
+import { sendPurchaseEmails } from "../_lib/sendPurchaseEmails";
 
 export const config = {
   api: { bodyParser: false },
@@ -62,6 +63,7 @@ export default async function handler(req: any, res: any) {
       }
 
       // The database function checks the final order status and counts each order once.
+      try { await sendPurchaseEmails(supabase, order.id); } catch (emailError: any) { console.error("[payments/webhook] Purchase email processing failed:", emailError?.message || "Unknown error"); }
       const { data: stockConfirmed, error: stockError } = await supabase.rpc(
         "confirm_product_stock_sale",
         { p_order_id: order.id }
