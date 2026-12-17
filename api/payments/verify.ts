@@ -4,6 +4,18 @@ import { createClient } from "@supabase/supabase-js";
 const SUPABASE_URL =
   "https://ututplfwuwwkbcrrjydw.supabase.co";
 
+// Purchase emails are best-effort and must never affect payment confirmation.
+// The module is loaded lazily inside try/catch so that even a load failure
+// cannot break this route.
+async function notifyPurchase(supabase: any, orderId: string) {
+  try {
+    const { sendPurchaseEmails } = await import("../_lib/sendPurchaseEmails.js");
+    await sendPurchaseEmails(supabase, orderId);
+  } catch (error: any) {
+    console.error("[payments/verify] Purchase email skipped:", error?.message || "unknown error");
+  }
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -110,6 +122,8 @@ export default async function handler(req: any, res: any) {
     // idempotent, so a retry can finish it if a previous request stopped midway.
     if (order.status !== "pending_payment") {
       const { data: stockConfirmed, error: stockError } = await supabase.rpc("confirm_product_stock_sale", { p_order_id: order.id });
+      // Recovery path: the order is already paid; send any email not yet sent (deduplicated).
+      await notifyPurchase(supabase, order.id);
       if (stockError || stockConfirmed !== true) {
         console.error("[payments/verify] Stock confirmation retry needs attention:", stockError?.message || "Stock reservation missing or invalid");
         return res.status(202).json({ status: order.status, warning: "Payment is recorded. Inventory finalization needs admin review." });
@@ -235,6 +249,7 @@ export default async function handler(req: any, res: any) {
 
       if (latestOrder.status !== "pending_payment") {
         const { data: stockConfirmed, error: stockError } = await supabase.rpc("confirm_product_stock_sale", { p_order_id: order.id });
+        await notifyPurchase(supabase, order.id);
         if (stockError || stockConfirmed !== true) {
           console.error("[payments/verify] Concurrent confirmation stock finalization needs attention:", stockError?.message || "Stock reservation missing or invalid");
           return res.status(202).json({ status: latestOrder.status, warning: "Payment is recorded. Inventory finalization needs admin review." });
@@ -251,6 +266,8 @@ export default async function handler(req: any, res: any) {
       "confirm_product_stock_sale",
       { p_order_id: order.id }
     );
+    // Payment is verified and recorded, so notify regardless of the stock result.
+    await notifyPurchase(supabase, order.id);
     if (stockError || stockConfirmed !== true) {
       console.error("[payments/verify] Payment confirmed but stock sale finalization needs attention:", {
         orderId: order.id,

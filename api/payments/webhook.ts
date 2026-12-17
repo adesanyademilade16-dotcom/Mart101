@@ -7,6 +7,18 @@ export const config = {
 
 const SUPABASE_URL = "https://ututplfwuwwkbcrrjydw.supabase.co";
 
+// Purchase emails are best-effort and must never affect payment confirmation.
+// The module is loaded lazily inside try/catch so that even a load failure
+// cannot break this route.
+async function notifyPurchase(supabase: any, orderId: string) {
+  try {
+    const { sendPurchaseEmails } = await import("../_lib/sendPurchaseEmails.js");
+    await sendPurchaseEmails(supabase, orderId);
+  } catch (error: any) {
+    console.error("[payments/webhook] Purchase email skipped:", error?.message || "unknown error");
+  }
+}
+
 function getRawBody(req: any): Promise<string> {
   return new Promise((resolve, reject) => {
     let data = "";
@@ -72,6 +84,10 @@ export default async function handler(req: any, res: any) {
           message: stockError?.message || "Stock reservation expired or unavailable",
         });
       }
+
+      // Signature, reference, amount and currency were all verified above.
+      // Duplicate webhooks are harmless: the database claim sends each email once.
+      await notifyPurchase(supabase, order.id);
     }
   }
 

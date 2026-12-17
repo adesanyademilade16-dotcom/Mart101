@@ -2,6 +2,16 @@ import { createClient } from "@supabase/supabase-js";
 
 const SUPABASE_URL = "https://ututplfwuwwkbcrrjydw.supabase.co";
 
+// Purchase emails are best-effort and must never affect reconciliation.
+async function notifyPurchase(supabase: any, orderId: string) {
+  try {
+    const { sendPurchaseEmails } = await import("../_lib/sendPurchaseEmails.js");
+    await sendPurchaseEmails(supabase, orderId);
+  } catch (error: any) {
+    console.error("[payments/reconcile] Purchase email skipped:", error?.message || "unknown error");
+  }
+}
+
 // Vercel Cron calls this endpoint daily. It verifies the actual Paystack
 // transaction before releasing any old reservation; age alone is never enough.
 export default async function handler(req: any, res: any) {
@@ -55,6 +65,9 @@ export default async function handler(req: any, res: any) {
       const { data: stockDone, error: stockError } = await supabase.rpc(
         "confirm_product_stock_sale", { p_order_id: order.id }
       );
+      // Recovery path: already paid. Send any not-yet-sent purchase email. The utility
+      // re-reads the persisted order status and uses the database claim, so this is deduplicated.
+      await notifyPurchase(supabase, order.id);
       if (!stockError && stockDone === true) confirmed++;
       else deferred++;
       continue;
@@ -112,6 +125,8 @@ export default async function handler(req: any, res: any) {
       const { data: stockDone, error: stockError } = await supabase.rpc(
         "confirm_product_stock_sale", { p_order_id: order.id }
       );
+      // Payment was verified with Paystack above; send any not-yet-sent purchase emails.
+      await notifyPurchase(supabase, order.id);
       if (!stockError && stockDone === true && (updated || stockDone)) confirmed++;
       else deferred++;
       continue;
